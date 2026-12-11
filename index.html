@@ -185,7 +185,7 @@ push:"Barbell Bench Press:ch,fd,tr|Incline Bench Press:ch,fd,tr|Decline Bench Pr
 pull:"Deadlift:lb,gl,ha,tp,fa|Rack Pull:tp,lb,gl|Pull-Up:la,bi|Chin-Up:la,bi|Lat Pulldown:la,bi|Close-Grip Pulldown:la,bi|Barbell Row:la,ub,bi,lb|Pendlay Row:la,ub,bi|One-Arm Dumbbell Row:la,ub,bi|Seated Cable Row:la,ub,bi|T-Bar Row:la,ub|Chest-Supported Row:ub,la|Straight-Arm Pulldown:la|Face Pull:rd,ub|Back Extension:lb,gl|Barbell Shrug:tp|Dumbbell Shrug:tp|Rear Delt Fly:rd|Reverse Pec Deck:rd,ub|Upright Row:sd,tp|Barbell Curl:bi|EZ-Bar Curl:bi|Dumbbell Curl:bi|Hammer Curl:bi,fa|Incline Dumbbell Curl:bi|Preacher Curl:bi|Cable Curl:bi|Concentration Curl:bi|Spider Curl:bi|Reverse Curl:fa,bi|Bayesian Curl:bi|Zottman Curl:bi,fa",
 legs:"Back Squat:qd,gl,ad|Front Squat:qd,gl|Goblet Squat:qd,gl|Hack Squat:qd,gl|Leg Press:qd,gl|Bulgarian Split Squat:qd,gl|Walking Lunge:qd,gl|Reverse Lunge:qd,gl|Step-Up:qd,gl|Romanian Deadlift:ha,gl,lb|Stiff-Leg Deadlift:ha,gl|Leg Extension:qd|Lying Leg Curl:ha|Seated Leg Curl:ha|Nordic Curl:ha|Hip Thrust:gl|Glute Bridge:gl|Cable Kickback:gl|Standing Calf Raise:ca|Seated Calf Raise:ca|Adductor Machine:ad|Abductor Machine:gl",
 abs:"Crunch:ab|Cable Crunch:ab|Hanging Leg Raise:ab|Hanging Knee Raise:ab|Ab Wheel Rollout:ab|Plank:ab|Side Plank:ob,ab|Russian Twist:ob,ab|Decline Sit-Up:ab|Cable Woodchopper:ob,ab|Dead Bug:ab|Bicycle Crunch:ab,ob"};
-var TAGS=["Full Stack","Failure","Squeeze","Slow Negative"];
+var TAGS=[["Warm-Up",16],["Failure",2],["Squeeze",4],["Slow Negative",8]]; // [label, bit]; the old Full Stack bit (1) is retired
 function libList(m){return LIB[m].split("|").map(function(x){var q=x.split(":");return{n:q[0],tg:q[1].split(",")};});}
 var WD=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 var CLOSED=5; // Friday
@@ -235,7 +235,7 @@ function norm(l){
       if(!e||!e.m||!mOf(conv(e.m))||typeof e.n!=="string"||!e.n||!Array.isArray(e.s))return;
       var s=[];
       e.s.forEach(function(x){
-        var r=+(x&&x[0]),w=+(x&&x[1]),f=(+(x&&x[2])||0)&15,t=[Math.round(r),w>0?Math.round(w*100)/100:0],dr=[];
+        var r=+(x&&x[0]),w=+(x&&x[1]),f=(+(x&&x[2])||0)&30,t=[Math.round(r),w>0?Math.round(w*100)/100:0],dr=[];
         (Array.isArray(x&&x[3])?x[3]:[]).forEach(function(q){var r2=+(q&&q[0]),w2=+(q&&q[1]);if(r2>0)dr.push([Math.round(r2),w2>0?Math.round(w2*100)/100:0]);});
         if(f||dr.length)t.push(f);if(dr.length)t.push(dr.slice(0,10));
         if(r>0)s.push(t);
@@ -273,18 +273,29 @@ var editKey=null,W={p:null,s:null,pc:70,f:null,ex:[]};
 
 // ---- exercises & PRs ----
 function exId(e){return e.m+"|"+e.n;}
-function e1(s){return s[0]>0&&s[1]>0?s[1]*(1+s[0]/30):0;} // estimated 1-rep max
 function tOf(e){for(var i=0;i<C.length;i++)if(C[i].m===e.m&&C[i].n===e.n)return C[i].t;return TM.indexOf(e.n)>-1?"t":BW.indexOf(e.n)>-1?"b":"w";}
-function best(e){var t=tOf(e),b=0;e.s.forEach(function(s){b=Math.max(b,t==="w"?e1(s):s[0]);});return b;}
+// PR score: for each set, the average weight lifted per rep (drops included); then the average of those across sets.
+// Bodyweight and timed exercises use the average reps / seconds per set instead.
+function best(e){
+  var t=tOf(e),sum=0,n=0;
+  e.s.forEach(function(s){
+    if((s[2]||0)&16)return; // warm-up sets are left out of the PR average
+    var v=0;
+    if(t==="w"){var r=0,w=0;[s].concat(s[3]||[]).forEach(function(x){if(x[0]>0&&x[1]>0){r+=x[0];w+=x[0]*x[1];}});v=r?w/r:0;}
+    else v=s[0]>0?s[0]:0;
+    if(v>0){sum+=v;n++;}
+  });
+  return n?sum/n:0;
+}
 function prior(id,k){
   var b=0,ls=null,lk="";
   Object.keys(logs).forEach(function(q){
     if(q>=k||!logs[q].ex)return;
-    logs[q].ex.forEach(function(e){if(exId(e)!==id)return;b=Math.max(b,best(e));if(q>lk){lk=q;ls=e.s;}});
+    logs[q].ex.forEach(function(e){if(exId(e)!==id)return;if(q>lk){lk=q;ls=e.s;b=best(e);}});
   });
   return{b:b,ls:ls};
 }
-function isPR(e,k){var pr=prior(exId(e),k);return pr.b>0&&best(e)>pr.b;}
+function isPR(e,k){var pr=prior(exId(e),k);return pr.b>0&&best(e)>pr.b+1e-9;}
 function allEx(){
   var a=[];
   M.forEach(function(o){libList(o.id).forEach(function(x){a.push({m:o.id,n:x.n,tg:x.tg,c:false});});});
@@ -466,18 +477,20 @@ function paintEx(){
     var t=tOf(e);
     function fm(s){return t==="t"?s[0]+"s":t==="w"&&s[1]?s[0]+"×"+s[1]+"kg":s[0]+" reps";}
     if(pr.ls)c.appendChild(el("div","sm","Last: "+pr.ls.map(function(s){return fm(s)+(s[3]||[]).map(function(d){return " ↓ "+fm(d);}).join("");}).join(", ")));
-    function upd(){bd.hidden=!(pr.b>0&&best(e)>pr.b);live();}
+    var av=el("div","sm");c.appendChild(av);
+    function fa(v){return Math.round(v*10)/10+(t==="w"?"kg":t==="t"?"s":" reps");}
+    function upd(){var cur=best(e);bd.hidden=!(pr.b>0&&cur>pr.b+1e-9);av.textContent=cur>0?"Avg "+fa(cur)+(pr.b>0?" · last "+fa(pr.b):""):"";live();}
     e.s.forEach(function(s,j){
       var r=el("div","set"+(t==="w"?"":" one"));r.appendChild(el("span","sn",j+1));
       r.appendChild(num(s,0,t==="t"?"sec":"reps","numeric",upd));if(t==="w")r.appendChild(num(s,1,"kg","decimal",upd));
       var d=el("button","x","×");d.type="button";d.setAttribute("aria-label","Remove set");
       d.onclick=function(){e.s.splice(j,1);paintEx();};r.appendChild(d);c.appendChild(r);
       var tg=el("div","tg");
-      TAGS.forEach(function(nm,bi){
-        var tb=el("button",null,nm);tb.type="button";
-        function on(){return((s[2]||0)>>bi)&1;}
-        tb.setAttribute("aria-pressed",on()?"true":"false");
-        tb.onclick=function(){s[2]=(s[2]||0)^(1<<bi);tb.setAttribute("aria-pressed",on()?"true":"false");};
+      TAGS.forEach(function(td){
+        var tb=el("button",null,td[0]);tb.type="button";
+        function on(){return(s[2]||0)&td[1]?"true":"false";}
+        tb.setAttribute("aria-pressed",on());
+        tb.onclick=function(){s[2]=(s[2]||0)^td[1];tb.setAttribute("aria-pressed",on());upd();};
         tg.appendChild(tb);
       });
       c.appendChild(tg);
